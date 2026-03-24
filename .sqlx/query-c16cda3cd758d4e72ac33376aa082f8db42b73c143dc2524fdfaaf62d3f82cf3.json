@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT la.*\n                FROM linked_accounts la\n                LEFT JOIN guild_account_overrides gao\n                    ON gao.discord_id = $1\n                    AND gao.guild_id = $2\n                    AND gao.user_id = la.user_id\n                WHERE la.discord_id = $1\n                    AND (\n                        gao.user_id IS NOT NULL\n                        OR (\n                            la.is_primary = TRUE\n                            AND NOT EXISTS (\n                                SELECT 1 FROM guild_account_overrides\n                                WHERE discord_id = $1 AND guild_id = $2\n                            )\n                        )\n                    )\n                LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 1,
+        "name": "discord_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "username",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "is_primary",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "verified_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "last_updated",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c16cda3cd758d4e72ac33376aa082f8db42b73c143dc2524fdfaaf62d3f82cf3"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM verification_sessions\n        WHERE nonce = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe0f83fff6eadd44be2bc08b389a06a459658a9e77b9ea76fde41ba78ba2536b"
+}

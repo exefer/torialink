@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS(\n            SELECT 1\n            FROM verification_sessions\n            WHERE discord_id = $1\n              AND guild_id IS NOT DISTINCT FROM $2\n              AND consumed = FALSE\n        ) as \"exists!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c43f64e73c3be58a6d21eb12e8deaa1cace3947ec5fa3caf122413c298b636f0"
+}

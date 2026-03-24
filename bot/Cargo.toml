@@ -1,0 +1,30 @@
+[package]
+name = "torialink"
+version = "0.1.0"
+edition = "2024"
+description = "A Discord bot for linking your Polytoria account to your Discord account"
+repository = "https://github.com/exefer/torialink"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+base64 = "0.22.1"
+chrono.workspace = true
+dotenvy.workspace = true
+hkdf = "0.12"
+poise = { git = "https://github.com/serenity-rs/poise", branch = "serenity-next" }
+rand = "0.9.2"
+regex = { version = "1.12.3", default-features = false }
+reqwest = { version = "0.13.2", default-features = false, features = ["json", "query"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+sqlx = { workspace = true, features = ["tls-rustls-aws-lc-rs"] }
+thiserror = "2.0.18"
+tokio.workspace = true
+torialink-common = { path = "../common" }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,32 @@
+use std::sync::atomic::Ordering;
+
+use poise::serenity_prelude::{Context, EventHandler, FullEvent, async_trait};
+use tracing::info;
+
+use crate::error::{self, Error};
+use crate::structs::Data;
+
+pub struct Handler;
+
+#[async_trait]
+impl EventHandler for Handler {
+    async fn dispatch(&self, ctx: &Context, event: &FullEvent) {
+        if let Err(e) = event_handler(ctx, event).await {
+            error::event_handler(ctx, e).await;
+        }
+    }
+}
+
+pub async fn event_handler(ctx: &Context, event: &FullEvent) -> Result<(), Error> {
+    if let FullEvent::Ready { data_about_bot, .. } = event {
+        let data = ctx.data_ref::<Data>();
+        let shard_count = ctx.cache.shard_count();
+        let is_last_shard = (ctx.shard_id.0 + 1) == shard_count.get();
+
+        if is_last_shard && !data.has_started.swap(true, Ordering::SeqCst) {
+            info!("Logged in as {}", data_about_bot.user.tag());
+        }
+    }
+
+    Ok(())
+}
