@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE verification_sessions\n        SET consumed = TRUE\n        WHERE nonce = $1\n        AND consumed = FALSE\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "50653ac4de6df5b955ec780e106c0fef8aea1a0292bce6d071e5d66d237e108c"
+}

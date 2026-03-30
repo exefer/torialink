@@ -47,10 +47,11 @@ async fn main() {
 
     let database_url = env::var("DATABASE_URL").expect("DATABASE_URL is not set");
     let pool = PgPoolOptions::new()
-        .max_connections(5)
+        .max_connections(20)
+        .min_connections(5)
         .connect(&database_url)
         .await
-        .expect("failed to connect to database");
+        .expect("can't connect to database");
 
     MIGRATOR
         .run(&pool)

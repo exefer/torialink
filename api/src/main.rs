@@ -1,14 +1,14 @@
 use std::env;
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use rovo::aide::axum::IntoApiResponse;
 use rovo::aide::openapi::OpenApi;
 use rovo::routing::post;
 use rovo::{Router, rovo};
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
@@ -43,26 +43,42 @@ impl ApiResponse {
     }
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct VerifyRequest {
+    /// The session nonce issued to the user at the start of verification.
+    nonce: String,
+}
+
 /// Consume a user verification session
 ///
-/// # Path Parameters
-///
-/// user_id: The user ID
+/// Called by the Polytoria game server script when a player joins the
+/// verification game. The script POSTs the nonce that was embedded in the
+/// join URL. The nonce is the only credential needed; no user ID is required
+/// because the session row already binds the nonce to a specific Polytoria
+/// account.
 ///
 /// # Responses
 ///
 /// 200: Json<ApiResponse> - Verification session consumed successfully
-/// 404: Json<ApiResponse> - Verification session not found
+/// 404: Json<ApiResponse> - Session not found or already consumed
 /// 500: Json<ApiResponse> - Internal server error
 ///
 /// # Metadata
 ///
 /// @tag verification
 #[rovo]
-async fn verify(State(state): State<AppState>, Path(user_id): Path<i64>) -> impl IntoApiResponse {
+async fn verify(
+    State(state): State<AppState>,
+    Json(body): Json<VerifyRequest>,
+) -> impl IntoApiResponse {
     let result = sqlx::query!(
-        "UPDATE verification_sessions SET consumed = TRUE WHERE user_id = $1",
-        user_id
+        r#"
+        UPDATE verification_sessions
+        SET consumed = TRUE
+        WHERE nonce = $1
+        AND consumed = FALSE
+        "#,
+        body.nonce,
     )
     .execute(&state.pool)
     .await;
@@ -72,7 +88,7 @@ async fn verify(State(state): State<AppState>, Path(user_id): Path<i64>) -> impl
             if res.rows_affected() == 0 {
                 (
                     StatusCode::NOT_FOUND,
-                    Json(ApiResponse::error("session not found")),
+                    Json(ApiResponse::error("session not found or already consumed")),
                 )
             } else {
                 (StatusCode::OK, Json(ApiResponse::ok()))
@@ -93,15 +109,16 @@ async fn main() {
 
     let database_url = env::var("DATABASE_URL").expect("DATABASE_URL is not set");
     let pool = PgPoolOptions::new()
+        .max_connections(5)
         .connect(&database_url)
         .await
-        .expect("failed to connect to database");
+        .expect("can't connect to database");
 
     let mut api = OpenApi::default();
-    api.info.title = "Torialink API".to_owned();
+    api.info.title = "Torialink REST API".to_owned();
 
     let router = Router::new()
-        .route("/verify/{user_id}", post(verify))
+        .route("/verify", post(verify))
         .with_oas(api)
         .with_swagger("/")
         .with_state(AppState { pool });

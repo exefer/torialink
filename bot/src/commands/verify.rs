@@ -48,7 +48,13 @@ fn method_reply() -> CreateReply<'static> {
         cancel_button(),
     ]));
     CreateReply::new()
-        .content("Choose how you'd like to verify your Polytoria account.")
+        .content(
+            "Choose how you'd like to verify your Polytoria account.\n\n\
+            - **Bio verification** — add a short code to your Polytoria profile bio, \
+            then click the button to confirm. No extra software needed. **Recommended.**\n\
+            - **Game verification** — join a Polytoria game using a private link. \
+            The game detects your account automatically.",
+        )
         .components(vec![method_row])
 }
 
@@ -61,20 +67,34 @@ fn bio_step_reply(bio_code: &str) -> EditInteractionResponse<'static> {
     ]));
     EditInteractionResponse::new()
         .content(format!(
-            "Add the following code to your Polytoria bio, then click the button below.\n\n```{bio_code}```"
+            "Add the following code to your Polytoria bio, then click the button below.\n\n\
+            ```{bio_code}```"
         ))
         .components(vec![bio_row])
 }
 
-fn game_step_reply() -> EditInteractionResponse<'static> {
+fn game_step_reply(nonce: &str) -> EditInteractionResponse<'static> {
     let game_row = CreateComponent::ActionRow(CreateActionRow::buttons(vec![
         CreateButton::new("verify_game_check")
             .label("I've joined the game")
             .style(ButtonStyle::Primary),
         cancel_button(),
     ]));
+
+    // If Polytoria supports URL launch arguments the nonce can be passed
+    // directly: ?nonce=<nonce>. If not, the user must copy the nonce and
+    // paste it into the game manually.
+    let content = format!(
+        "Join the verification game using the link below, then click the button.\n\n\
+        https://polytoria.com/games/1234?nonce={nonce}\n\n\
+        If the link doesn't pass the code automatically, paste this code into the game when prompted:\n\
+        ```{nonce}```\n\
+        ⚠️ **DO NOT share this link or code with anyone.** \
+        It is tied to your account and expires in 10 minutes."
+    );
+
     EditInteractionResponse::new()
-        .content("Join the verification game on Polytoria, then click the button below.\n\nhttps://polytoria.com/games/1234")
+        .content(content)
         .components(vec![game_row])
 }
 
@@ -160,7 +180,7 @@ async fn complete_verification(
 ) -> Result<(), Error> {
     delete_session(&ctx.data().pool, nonce).await?;
 
-    sqlx::query!(
+    let inserted = sqlx::query!(
         r#"
         INSERT INTO linked_accounts (discord_id, user_id, username, is_primary)
         VALUES ($1, $2, $3, TRUE)
@@ -173,11 +193,14 @@ async fn complete_verification(
     .execute(&ctx.data().pool)
     .await?;
 
+    let message = if inserted.rows_affected() == 0 {
+        "That Polytoria account is already linked to another Discord user."
+    } else {
+        "You've been verified!"
+    };
+
     _ = interaction
-        .edit_response(
-            ctx.http(),
-            EditInteractionResponse::new().content("You've been verified!"),
-        )
+        .edit_response(ctx.http(), EditInteractionResponse::new().content(message))
         .await;
 
     Ok(())
@@ -252,7 +275,7 @@ async fn verify(
             }
             "verify_game" => {
                 _ = interaction
-                    .edit_response(ctx.http(), game_step_reply())
+                    .edit_response(ctx.http(), game_step_reply(&nonce))
                     .await;
             }
             "verify_game_check" => {
