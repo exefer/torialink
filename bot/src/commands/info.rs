@@ -125,7 +125,8 @@ async fn info(
                 fetch_linked_account(pool, None, None, Some(u_id as i64), None).await?
             }
             Some(Ok(InfoTarget::PolytoriaUsername(u))) => {
-                fetch_linked_account(pool, None, None, None, Some(u)).await?
+                let user_id = polytoria::find_user(u).await?.id as i64;
+                fetch_linked_account(pool, None, None, Some(user_id), None).await?
             }
             Some(Err(_)) => return Ok(()),
             None => {
