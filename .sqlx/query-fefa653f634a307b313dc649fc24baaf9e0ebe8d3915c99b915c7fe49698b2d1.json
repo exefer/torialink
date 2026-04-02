@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT * FROM linked_accounts WHERE discord_id = $1 AND is_primary = TRUE LIMIT 1",
+  "query": "SELECT * FROM linked_accounts WHERE discord_id = $1 AND is_primary = TRUE",
   "describe": {
     "columns": [
       {
@@ -54,5 +54,5 @@
       false
     ]
   },
-  "hash": "adee141e938d4d0fd7d7b35e6ddd0c373ecb56386c09513896c01f58850dfef2"
+  "hash": "fefa653f634a307b313dc649fc24baaf9e0ebe8d3915c99b915c7fe49698b2d1"
 }

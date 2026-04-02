@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n                SELECT la.*\n                FROM linked_accounts la\n                LEFT JOIN guild_account_overrides gao\n                    ON gao.discord_id = $1\n                    AND gao.guild_id = $2\n                    AND gao.user_id = la.user_id\n                WHERE la.discord_id = $1\n                    AND (\n                        gao.user_id IS NOT NULL\n                        OR (\n                            la.is_primary = TRUE\n                            AND NOT EXISTS (\n                                SELECT 1 FROM guild_account_overrides\n                                WHERE discord_id = $1 AND guild_id = $2\n                            )\n                        )\n                    )\n                LIMIT 1\n            ",
+  "query": "\n                SELECT la.*\n                FROM linked_accounts la\n                LEFT JOIN guild_account_overrides gao\n                    ON gao.discord_id = $1\n                    AND gao.guild_id = $2\n                    AND gao.user_id = la.user_id\n                WHERE la.discord_id = $1\n                ORDER BY\n                    (gao.user_id IS NOT NULL) DESC,\n                    la.is_primary DESC\n                LIMIT 1;\n            ",
   "describe": {
     "columns": [
       {
@@ -55,5 +55,5 @@
       false
     ]
   },
-  "hash": "c16cda3cd758d4e72ac33376aa082f8db42b73c143dc2524fdfaaf62d3f82cf3"
+  "hash": "df429ff768f45a4b535b93c5382f7b05d0ac239a1d0bc7163f1125cb03a9f6a4"
 }

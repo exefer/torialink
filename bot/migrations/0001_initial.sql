@@ -46,7 +46,8 @@ CREATE TABLE guild_account_overrides (
     discord_id BIGINT NOT NULL,
     guild_id BIGINT NOT NULL REFERENCES guild_configs (guild_id) ON DELETE CASCADE,
     user_id BIGINT NOT NULL,
-    PRIMARY KEY (discord_id, guild_id)
+    PRIMARY KEY (discord_id, guild_id),
+    FOREIGN KEY (discord_id, user_id) REFERENCES linked_accounts (discord_id, user_id) ON DELETE CASCADE
 );
 
 CREATE TABLE guild_role_bindings (

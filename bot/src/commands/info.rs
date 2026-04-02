@@ -67,17 +67,10 @@ async fn fetch_linked_account(
                     AND gao.guild_id = $2
                     AND gao.user_id = la.user_id
                 WHERE la.discord_id = $1
-                    AND (
-                        gao.user_id IS NOT NULL
-                        OR (
-                            la.is_primary = TRUE
-                            AND NOT EXISTS (
-                                SELECT 1 FROM guild_account_overrides
-                                WHERE discord_id = $1 AND guild_id = $2
-                            )
-                        )
-                    )
-                LIMIT 1
+                ORDER BY
+                    (gao.user_id IS NOT NULL) DESC,
+                    la.is_primary DESC
+                LIMIT 1;
             "#,
                 discord_id,
                 guild_id,
@@ -88,7 +81,7 @@ async fn fetch_linked_account(
         (_, Some(discord_id), _, _) => {
             sqlx::query_as!(
                 LinkedAccount,
-                "SELECT * FROM linked_accounts WHERE discord_id = $1 AND is_primary = TRUE LIMIT 1",
+                "SELECT * FROM linked_accounts WHERE discord_id = $1 AND is_primary = TRUE",
                 discord_id
             )
             .fetch_optional(pool)
@@ -97,7 +90,7 @@ async fn fetch_linked_account(
         (_, _, Some(user_id), _) => {
             sqlx::query_as!(
                 LinkedAccount,
-                "SELECT * FROM linked_accounts WHERE user_id = $1 AND is_primary = TRUE LIMIT 1",
+                "SELECT * FROM linked_accounts WHERE user_id = $1 AND is_primary = TRUE",
                 user_id
             )
             .fetch_optional(pool)

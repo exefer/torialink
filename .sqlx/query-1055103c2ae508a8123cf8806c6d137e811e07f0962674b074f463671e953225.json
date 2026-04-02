@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT * FROM linked_accounts WHERE user_id = $1 AND is_primary = TRUE LIMIT 1",
+  "query": "SELECT * FROM linked_accounts WHERE user_id = $1 AND is_primary = TRUE",
   "describe": {
     "columns": [
       {
@@ -54,5 +54,5 @@
       false
     ]
   },
-  "hash": "9ef976a7722c401641455e33d6beef4104ab7423a1d9f3e878770317eb49f5b5"
+  "hash": "1055103c2ae508a8123cf8806c6d137e811e07f0962674b074f463671e953225"
 }
