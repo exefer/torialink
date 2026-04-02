@@ -87,7 +87,6 @@ pub struct VerificationSession {
     pub guild_id: Option<i64>,
     pub user_id: i64,
     pub username: String,
-    pub consumed: bool,
     pub created_at: DateTime<Utc>,
     pub expires_at: DateTime<Utc>,
 }

@@ -1,6 +1,6 @@
 [workspace]
-members = ["api", "bot", "common"]
-default-members = ["api", "bot"]
+members = ["bot", "common"]
+default-members = ["bot"]
 resolver = "3"
 
 [workspace.dependencies]

@@ -131,7 +131,6 @@ CREATE TABLE verification_sessions (
     guild_id BIGINT,
     user_id BIGINT NOT NULL,
     username TEXT NOT NULL,
-    consumed BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '5 minutes')
 );

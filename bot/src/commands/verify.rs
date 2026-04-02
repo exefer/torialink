@@ -37,65 +37,19 @@ fn cancel_button() -> CreateButton<'static> {
         .style(ButtonStyle::Danger)
 }
 
-fn method_reply() -> CreateReply<'static> {
-    let method_row = CreateComponent::ActionRow(CreateActionRow::buttons(vec![
-        CreateButton::new("verify_bio")
-            .label("Verify via bio")
-            .style(ButtonStyle::Primary),
-        CreateButton::new("verify_game")
-            .label("Verify via game")
-            .style(ButtonStyle::Secondary),
-        cancel_button(),
-    ]));
-    CreateReply::new()
-        .content(
-            "Choose how you'd like to verify your Polytoria account.\n\n\
-            - **Bio verification** — add a short code to your Polytoria profile bio, \
-            then click the button to confirm. No extra software needed. **Recommended.**\n\
-            - **Game verification** — join a Polytoria game using a private link. \
-            The game detects your account automatically.",
-        )
-        .components(vec![method_row])
-}
-
-fn bio_step_reply(bio_code: &str) -> EditInteractionResponse<'static> {
+fn bio_start_reply(bio_code: &str) -> CreateReply<'static> {
     let bio_row = CreateComponent::ActionRow(CreateActionRow::buttons(vec![
         CreateButton::new("verify_bio_check")
             .label("I've updated my bio")
             .style(ButtonStyle::Primary),
         cancel_button(),
     ]));
-    EditInteractionResponse::new()
+    CreateReply::new()
         .content(format!(
             "Add the following code to your Polytoria bio, then click the button below.\n\n\
             ```{bio_code}```"
         ))
         .components(vec![bio_row])
-}
-
-fn game_step_reply(nonce: &str) -> EditInteractionResponse<'static> {
-    let game_row = CreateComponent::ActionRow(CreateActionRow::buttons(vec![
-        CreateButton::new("verify_game_check")
-            .label("I've joined the game")
-            .style(ButtonStyle::Primary),
-        cancel_button(),
-    ]));
-
-    // If Polytoria supports URL launch arguments the nonce can be passed
-    // directly: ?nonce=<nonce>. If not, the user must copy the nonce and
-    // paste it into the game manually.
-    let content = format!(
-        "Join the verification game using the link below, then click the button.\n\n\
-        https://polytoria.com/games/1234?nonce={nonce}\n\n\
-        If the link doesn't pass the code automatically, paste this code into the game when prompted:\n\
-        ```{nonce}```\n\
-        ⚠️ **DO NOT share this link or code with anyone.** \
-        It is tied to your account and expires in 10 minutes."
-    );
-
-    EditInteractionResponse::new()
-        .content(content)
-        .components(vec![game_row])
 }
 
 async fn verify_bio(
@@ -118,42 +72,7 @@ async fn verify_bio(
         return Ok(false);
     }
 
-    complete_verification(ctx, interaction, nonce, p_user.id, &p_user.username).await?;
-
-    Ok(true)
-}
-
-async fn verify_game(
-    ctx: Context<'_>,
-    interaction: &ComponentInteraction,
-    nonce: &str,
-    user_id: u64,
-    username: &str,
-) -> Result<bool, Error> {
-    let consumed = sqlx::query_scalar!(
-        r#"
-        SELECT consumed
-        FROM verification_sessions
-        WHERE nonce = $1
-        "#,
-        nonce,
-    )
-    .fetch_one(&ctx.data().pool)
-    .await?;
-
-    if !consumed {
-        _ = interaction
-            .edit_response(
-                ctx.http(),
-                EditInteractionResponse::new().content(
-                    "You haven't joined the verification game yet. Join the game and try again.",
-                ),
-            )
-            .await;
-        return Ok(false);
-    }
-
-    complete_verification(ctx, interaction, nonce, user_id, username).await?;
+    complete_verification(ctx, interaction, nonce, user_id, &p_user.username).await?;
 
     Ok(true)
 }
@@ -218,7 +137,6 @@ async fn verify(
             FROM verification_sessions
             WHERE discord_id = $1
               AND guild_id IS NOT DISTINCT FROM $2
-              AND consumed = FALSE
         ) as "exists!"
         "#,
         ctx.author().id.get() as i64,
@@ -251,7 +169,7 @@ async fn verify(
     .execute(&ctx.data().pool)
     .await?;
 
-    let handle = ctx.send(method_reply()).await?;
+    let handle = ctx.send(bio_start_reply(&bio_code)).await?;
 
     let msg = handle.message().await?;
 
@@ -263,23 +181,8 @@ async fn verify(
 
     while let Some(interaction) = stream.next().await {
         match interaction.data.custom_id.as_str() {
-            "verify_bio" => {
-                _ = interaction
-                    .edit_response(ctx.http(), bio_step_reply(&bio_code))
-                    .await;
-            }
             "verify_bio_check" => {
                 if verify_bio(ctx, &interaction, &nonce, &bio_code, p_user.id).await? {
-                    return Ok(());
-                }
-            }
-            "verify_game" => {
-                _ = interaction
-                    .edit_response(ctx.http(), game_step_reply(&nonce))
-                    .await;
-            }
-            "verify_game_check" => {
-                if verify_game(ctx, &interaction, &nonce, p_user.id, &p_user.username).await? {
                     return Ok(());
                 }
             }
