@@ -180,7 +180,7 @@ async fn complete_verification(
 ) -> Result<(), Error> {
     delete_session(&ctx.data().pool, nonce).await?;
 
-    let inserted = sqlx::query!(
+    let res = sqlx::query!(
         r#"
         INSERT INTO linked_accounts (discord_id, user_id, username, is_primary)
         VALUES ($1, $2, $3, TRUE)
@@ -193,7 +193,7 @@ async fn complete_verification(
     .execute(&ctx.data().pool)
     .await?;
 
-    let message = if inserted.rows_affected() == 0 {
+    let message = if res.rows_affected() == 0 {
         "That Polytoria account is already linked to another Discord user."
     } else {
         "You've been verified!"

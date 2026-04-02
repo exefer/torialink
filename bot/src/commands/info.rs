@@ -1,9 +1,6 @@
-use std::sync::LazyLock;
-
 use poise::CreateReply;
 use poise::serenity_prelude::builder::*;
 use poise::serenity_prelude::{MessageFlags, SeparatorSpacingSize, UserId};
-use regex::Regex;
 use sqlx::PgPool;
 use torialink_common::models::LinkedAccount;
 
@@ -11,16 +8,11 @@ use crate::error::Error;
 use crate::polytoria;
 use crate::structs::{Command, Context};
 
-static USER_MENTION_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new("^<@!?(?P<id>[0-9]{17,20})>$").unwrap());
-
 fn strip_mention(s: &str) -> Option<u64> {
-    USER_MENTION_RE
-        .captures(s)?
-        .name("id")?
-        .as_str()
-        .parse()
-        .ok()
+    let s = s.strip_prefix("<@")?;
+    let s = s.strip_prefix('!').unwrap_or(s);
+    let s = s.strip_suffix('>')?;
+    s.parse().ok()
 }
 
 enum ParseInfoTargetError {
