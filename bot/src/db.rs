@@ -1,5 +1,9 @@
+use poise::serenity_prelude::{EditMember, Http, Member, RoleId};
 use sqlx::{Error as SqlxError, PgPool};
 use torialink_common::models::LinkedAccount;
+
+use crate::error::Error;
+use crate::polytoria;
 
 pub async fn fetch_linked_account(
     pool: &PgPool,
@@ -60,4 +64,49 @@ pub async fn fetch_linked_account(
         }
         _ => Ok(None),
     }
+}
+
+pub async fn apply_verified_roles(
+    http: &Http,
+    pool: &PgPool,
+    member: &Member,
+) -> Result<(), Error> {
+    let guild_id = member.guild_id.get() as i64;
+    let discord_id = member.user.id.get() as i64;
+
+    let Some(config) = sqlx::query!(
+        "SELECT verified_role_id, unverified_role_id FROM guild_configs WHERE guild_id = $1",
+        guild_id,
+    )
+    .fetch_optional(pool)
+    .await?
+    else {
+        return Ok(());
+    };
+
+    let account = fetch_linked_account(pool, Some(guild_id), Some(discord_id), None, None).await?;
+
+    if let Some(account) = account {
+        let p_user = polytoria::get_user(account.user_id as u64).await?;
+        let verified = RoleId::new(config.verified_role_id as u64);
+        let mut roles = member.roles.to_vec();
+        roles.push(verified);
+        if let Some(unverified_role_id) = config.unverified_role_id {
+            let unverified = RoleId::new(unverified_role_id as u64);
+            roles.retain(|r| *r != unverified);
+        }
+        _ = member
+            .guild_id
+            .edit_member(
+                http,
+                member.user.id,
+                EditMember::new().nickname(p_user.username).roles(roles),
+            )
+            .await;
+    } else if let Some(unverified_role_id) = config.unverified_role_id {
+        let unverified = RoleId::new(unverified_role_id as u64);
+        _ = member.add_role(http, unverified, None).await;
+    }
+
+    Ok(())
 }

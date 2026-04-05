@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO linked_accounts (discord_id, user_id, username, is_primary)\n        VALUES ($1, $2, $3, $4)\n        ON CONFLICT (user_id) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c35f43fe258bf2a32c96bfcba26181d65f56583c4cc4c79d594812a12f59aa58"
+}

@@ -13,6 +13,7 @@ use rand::RngCore;
 use sha2::Sha256;
 use sqlx::PgPool;
 
+use crate::db::{apply_verified_roles, fetch_linked_account};
 use crate::error::Error;
 use crate::polytoria;
 use crate::structs::{Command, Context};
@@ -97,30 +98,59 @@ async fn complete_verification(
     user_id: u64,
     username: &str,
 ) -> Result<(), Error> {
-    delete_session(&ctx.data().pool, nonce).await?;
+    let pool = &ctx.data().pool;
+    delete_session(pool, nonce).await?;
+
+    let discord_id = interaction.user.id.get() as i64;
+
+    let has_primary = sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS(
+            SELECT 1 FROM linked_accounts
+            WHERE discord_id = $1
+              AND is_primary = TRUE
+        ) as "exists!"
+        "#,
+        discord_id,
+    )
+    .fetch_one(pool)
+    .await?;
 
     let res = sqlx::query!(
         r#"
         INSERT INTO linked_accounts (discord_id, user_id, username, is_primary)
-        VALUES ($1, $2, $3, TRUE)
+        VALUES ($1, $2, $3, $4)
         ON CONFLICT (user_id) DO NOTHING
         "#,
-        interaction.user.id.get() as i64,
+        discord_id,
         user_id as i64,
         username,
+        !has_primary,
     )
-    .execute(&ctx.data().pool)
+    .execute(pool)
     .await?;
 
-    let message = if res.rows_affected() == 0 {
-        "That Polytoria account is already linked to another Discord user."
-    } else {
-        "You've been verified!"
-    };
+    if res.rows_affected() == 0 {
+        _ = interaction
+            .edit_response(
+                ctx.http(),
+                EditInteractionResponse::new()
+                    .content("That Polytoria account is already linked to another Discord user."),
+            )
+            .await;
+        return Ok(());
+    }
 
     _ = interaction
-        .edit_response(ctx.http(), EditInteractionResponse::new().content(message))
+        .edit_response(
+            ctx.http(),
+            EditInteractionResponse::new().content("You've been verified!"),
+        )
         .await;
+
+    if let Some(member) = ctx.author_member().await {
+        _ = apply_verified_roles(ctx.http(), pool, &member).await;
+    }
 
     Ok(())
 }
@@ -128,21 +158,26 @@ async fn complete_verification(
 #[poise::command(slash_command, ephemeral)]
 async fn verify(
     ctx: Context<'_>,
-    #[description = "Your Polytoria username"] username: String,
+    #[description = "Your Polytoria username (defaults to your primary account)"] username: Option<
+        String,
+    >,
 ) -> Result<(), Error> {
+    let pool = &ctx.data().pool;
+    let discord_id = ctx.author().id.get() as i64;
+    let guild_id = ctx.guild_id().map(|g| g.get() as i64);
+
     let exists = sqlx::query_scalar!(
         r#"
         SELECT EXISTS(
-            SELECT 1
-            FROM verification_sessions
+            SELECT 1 FROM verification_sessions
             WHERE discord_id = $1
               AND guild_id IS NOT DISTINCT FROM $2
         ) as "exists!"
         "#,
-        ctx.author().id.get() as i64,
-        ctx.guild_id().map(|g| g.get() as i64),
+        discord_id,
+        guild_id,
     )
-    .fetch_one(&ctx.data().pool)
+    .fetch_one(pool)
     .await?;
 
     if exists {
@@ -151,7 +186,25 @@ async fn verify(
         return Ok(());
     }
 
-    let p_user = polytoria::find_user(&username).await?;
+    let p_user = if let Some(ref name) = username {
+        polytoria::find_user(name).await?
+    } else {
+        let linked = fetch_linked_account(pool, None, Some(discord_id), None, None).await?;
+
+        if let Some(account) = linked {
+            polytoria::user::UserLookup {
+                id: account.user_id as u64,
+                username: account.username,
+            }
+        } else {
+            ctx.say(
+                "You don't have a primary account linked. Please provide your Polytoria username.",
+            )
+            .await?;
+            return Ok(());
+        }
+    };
+
     let nonce = generate_nonce();
     let bio_code = derive_bio_code(&nonce);
 
@@ -161,12 +214,12 @@ async fn verify(
         VALUES ($1, $2, $3, $4, $5)
         "#,
         nonce,
-        ctx.author().id.get() as i64,
-        ctx.guild_id().map(|g| g.get() as i64),
+        discord_id,
+        guild_id,
         p_user.id as i64,
         p_user.username,
     )
-    .execute(&ctx.data().pool)
+    .execute(pool)
     .await?;
 
     let handle = ctx.send(bio_start_reply(&bio_code)).await?;
@@ -200,7 +253,7 @@ async fn verify(
         )
         .await;
 
-    delete_session(&ctx.data().pool, &nonce).await?;
+    delete_session(pool, &nonce).await?;
 
     Ok(())
 }

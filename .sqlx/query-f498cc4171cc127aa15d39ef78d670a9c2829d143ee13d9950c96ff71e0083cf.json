@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT verified_role_id, unverified_role_id FROM guild_configs WHERE guild_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "verified_role_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "unverified_role_id",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "f498cc4171cc127aa15d39ef78d670a9c2829d143ee13d9950c96ff71e0083cf"
+}
