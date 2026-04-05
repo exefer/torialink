@@ -1,4 +1,5 @@
 mod commands;
+mod db;
 mod de;
 mod error;
 mod events;
