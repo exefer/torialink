@@ -1,4 +1,4 @@
-name: Docker Build
+name: Docker
 
 on:
   workflow_call:
@@ -16,13 +16,13 @@ on:
 env:
   REGISTRY: ghcr.io
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
