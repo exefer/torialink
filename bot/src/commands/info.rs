@@ -47,6 +47,7 @@ impl<'a> TryFrom<&'a str> for InfoTarget<'a> {
     }
 }
 
+/// Look up a verified user
 #[poise::command(slash_command)]
 async fn info(
     ctx: Context<'_>,

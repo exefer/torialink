@@ -155,12 +155,11 @@ async fn complete_verification(
     Ok(())
 }
 
+/// Verify your Polytoria account
 #[poise::command(slash_command, ephemeral)]
 async fn verify(
     ctx: Context<'_>,
-    #[description = "Your Polytoria username (defaults to your primary account)"] username: Option<
-        String,
-    >,
+    #[description = "Your Polytoria username"] username: Option<String>,
 ) -> Result<(), Error> {
     let pool = &ctx.data().pool;
     let discord_id = ctx.author().id.get() as i64;
