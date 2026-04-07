@@ -188,9 +188,9 @@ async fn verify(
     let p_user = if let Some(ref name) = username {
         polytoria::find_user(name).await?
     } else {
-        let linked = fetch_linked_account(pool, None, Some(discord_id), None, None).await?;
+        let account = fetch_linked_account(pool, None, Some(discord_id), None, None).await?;
 
-        if let Some(account) = linked {
+        if let Some(account) = account {
             polytoria::user::UserLookup {
                 id: account.user_id as u64,
                 username: account.username,
@@ -222,13 +222,10 @@ async fn verify(
     .await?;
 
     let handle = ctx.send(bio_start_reply(&bio_code)).await?;
-
     let msg = handle.message().await?;
-
     let mut stream = ComponentInteractionCollector::new(ctx.serenity_context())
-        .author_id(ctx.author().id)
         .message_id(msg.id)
-        .timeout(Duration::from_secs(300))
+        .timeout(Duration::from_mins(5))
         .stream();
 
     while let Some(interaction) = stream.next().await {
