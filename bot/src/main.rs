@@ -4,7 +4,7 @@ mod de;
 mod error;
 mod events;
 mod polytoria;
-mod structs;
+mod types;
 
 use std::env;
 use std::sync::Arc;
@@ -62,7 +62,7 @@ async fn main() {
     let mut client = serenity::Client::builder(token, intents)
         .framework(Box::new(framework))
         .event_handler(Arc::new(events::Handler))
-        .data(Arc::new(structs::Data {
+        .data(Arc::new(types::Data {
             pool,
             time_started: Instant::now(),
             has_started: AtomicBool::new(false),

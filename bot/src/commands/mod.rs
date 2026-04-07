@@ -2,7 +2,7 @@ mod info;
 mod meta;
 mod verify;
 
-use crate::structs::Command;
+use crate::types::Command;
 
 pub fn commands() -> Vec<Command> {
     meta::commands()

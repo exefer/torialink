@@ -1,5 +1,5 @@
 use crate::error::Error;
-use crate::structs::{Command, Context};
+use crate::types::{Command, Context};
 
 /// Post the link to the bot's source code
 #[poise::command(slash_command, prefix_command, category = "Meta")]

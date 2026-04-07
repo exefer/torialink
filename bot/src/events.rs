@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::apply_verified_roles;
 use crate::error::{self, Error};
-use crate::structs::Data;
+use crate::types::Data;
 
 pub struct Handler;
 

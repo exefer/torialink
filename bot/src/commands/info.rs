@@ -5,7 +5,7 @@ use poise::serenity_prelude::{MessageFlags, SeparatorSpacingSize, UserId};
 use crate::db::fetch_linked_account;
 use crate::error::Error;
 use crate::polytoria;
-use crate::structs::{Command, Context};
+use crate::types::{Command, Context};
 
 fn strip_mention(s: &str) -> Option<u64> {
     let s = s.strip_prefix("<@")?;
