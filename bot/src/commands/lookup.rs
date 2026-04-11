@@ -14,56 +14,56 @@ fn strip_mention(s: &str) -> Option<u64> {
     s.parse().ok()
 }
 
-enum ParseInfoTargetError {
+enum ParseLookupTargetError {
     Empty,
 }
 
-enum InfoTarget<'a> {
+enum LookupTarget<'a> {
     Discord(u64),
     Polytoria(u64),
     PolytoriaUsername(&'a str),
 }
 
-impl<'a> TryFrom<&'a str> for InfoTarget<'a> {
-    type Error = ParseInfoTargetError;
+impl<'a> TryFrom<&'a str> for LookupTarget<'a> {
+    type Error = ParseLookupTargetError;
 
     fn try_from(s: &'a str) -> Result<Self, Self::Error> {
         if let Some(id) = strip_mention(s) {
-            return Ok(InfoTarget::Discord(id));
+            return Ok(LookupTarget::Discord(id));
         }
 
         if let Ok(id) = s.parse::<u64>() {
             if (17..=20).contains(&s.len()) {
-                return Ok(InfoTarget::Discord(id));
+                return Ok(LookupTarget::Discord(id));
             }
-            return Ok(InfoTarget::Polytoria(id));
+            return Ok(LookupTarget::Polytoria(id));
         }
 
         if !s.is_empty() {
-            return Ok(InfoTarget::PolytoriaUsername(s));
+            return Ok(LookupTarget::PolytoriaUsername(s));
         }
 
-        Err(ParseInfoTargetError::Empty)
+        Err(ParseLookupTargetError::Empty)
     }
 }
 
 /// Look up a verified user
 #[poise::command(slash_command)]
-async fn info(
+async fn lookup(
     ctx: Context<'_>,
     #[description = "The Polytoria username, ID, or Discord user to target"] target: Option<String>,
 ) -> Result<(), Error> {
     let Some(linked_account) = ({
         let pool = &ctx.data().pool;
         let guild_id = ctx.guild_id().map(|g| g.get() as i64);
-        match target.as_deref().map(InfoTarget::try_from) {
-            Some(Ok(InfoTarget::Discord(d_id))) => {
+        match target.as_deref().map(LookupTarget::try_from) {
+            Some(Ok(LookupTarget::Discord(d_id))) => {
                 fetch_linked_account(pool, guild_id, Some(d_id as i64), None, None).await?
             }
-            Some(Ok(InfoTarget::Polytoria(u_id))) => {
+            Some(Ok(LookupTarget::Polytoria(u_id))) => {
                 fetch_linked_account(pool, None, None, Some(u_id as i64), None).await?
             }
-            Some(Ok(InfoTarget::PolytoriaUsername(u))) => {
+            Some(Ok(LookupTarget::PolytoriaUsername(u))) => {
                 let user_id = polytoria::find_user(u).await?.id as i64;
                 fetch_linked_account(pool, None, None, Some(user_id), None).await?
             }
@@ -157,5 +157,5 @@ async fn info(
 }
 
 pub fn commands() -> [Command; 1] {
-    [info()]
+    [lookup()]
 }
