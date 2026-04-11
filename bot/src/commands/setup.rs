@@ -30,7 +30,7 @@ impl NicknameTemplate {
 
     fn template(&self) -> Option<&str> {
         match self {
-            Self::PolyUsername => None,
+            Self::PolyUsername => Some("{polytoria_username}"),
             Self::DiscordAndPoly => Some("{discord_username} (@{polytoria_username})"),
             Self::Custom(s) => Some(s.as_str()),
             Self::Disabled => None,
@@ -369,27 +369,22 @@ async fn confirm_step(
                 None
             };
 
-            let nickname_sync = !matches!(nickname, NicknameTemplate::Disabled);
-
-            if let Some(role_id) = verified_role_id {
-                sqlx::query!(
-                    r#"
-                    INSERT INTO guild_configs (guild_id, verified_role_id, nickname_sync, nickname_template)
-                    VALUES ($1, $2, $3, $4)
-                    ON CONFLICT (guild_id) DO UPDATE
-                        SET verified_role_id  = EXCLUDED.verified_role_id,
-                            nickname_sync      = EXCLUDED.nickname_sync,
-                            nickname_template  = EXCLUDED.nickname_template,
-                            updated_at         = NOW()
-                    "#,
-                    guild_id.get() as i64,
-                    role_id,
-                    nickname_sync,
-                    nickname.template(),
-                )
-                .execute(&ctx.data().pool)
-                .await?;
-            }
+            sqlx::query!(
+                r#"
+                INSERT INTO guild_configs (guild_id, verified_role_id, nickname_template)
+                VALUES ($1, $2, $3)
+                ON CONFLICT (guild_id) DO UPDATE
+                SET
+                    verified_role_id  = EXCLUDED.verified_role_id,
+                    nickname_template = EXCLUDED.nickname_template,
+                    updated_at        = NOW()
+                "#,
+                guild_id.get() as i64,
+                verified_role_id,
+                nickname.template(),
+            )
+            .execute(&ctx.data().pool)
+            .await?;
 
             handle
                 .edit(

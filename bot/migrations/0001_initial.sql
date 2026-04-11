@@ -15,9 +15,8 @@ CREATE TYPE pending_role_action AS ENUM('grant', 'revoke');
 
 CREATE TABLE guild_configs (
     guild_id BIGINT PRIMARY KEY,
-    verified_role_id BIGINT NOT NULL,
+    verified_role_id BIGINT,
     unverified_role_id BIGINT,
-    nickname_sync BOOLEAN NOT NULL DEFAULT TRUE,
     nickname_template TEXT,
     bind_channel_id BIGINT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

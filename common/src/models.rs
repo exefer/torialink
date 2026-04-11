@@ -4,9 +4,8 @@ use sqlx::{FromRow, Type};
 #[derive(Debug, FromRow)]
 pub struct GuildConfig {
     pub guild_id: i64,
-    pub verified_role_id: i64,
+    pub verified_role_id: Option<i64>,
     pub unverified_role_id: Option<i64>,
-    pub nickname_sync: bool,
     pub nickname_template: Option<String>,
     pub bind_channel_id: Option<i64>,
     pub created_at: DateTime<Utc>,

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO guild_configs (guild_id, verified_role_id, nickname_template)\n                VALUES ($1, $2, $3)\n                ON CONFLICT (guild_id) DO UPDATE\n                SET\n                    verified_role_id  = EXCLUDED.verified_role_id,\n                    nickname_template = EXCLUDED.nickname_template,\n                    updated_at        = NOW()\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "974a96b88404a95cdb0d804fd25bfbe1f08a08cef36a36bc7a40cddaa1a92915"
+}

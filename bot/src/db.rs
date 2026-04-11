@@ -76,7 +76,7 @@ pub async fn apply_verified_roles(
 
     let Some(config) = sqlx::query!(
         r#"
-        SELECT verified_role_id, unverified_role_id, nickname_sync FROM guild_configs
+        SELECT verified_role_id, unverified_role_id, nickname_template FROM guild_configs
         WHERE guild_id = $1
         "#,
         guild_id,
@@ -87,11 +87,12 @@ pub async fn apply_verified_roles(
         return Ok(());
     };
 
-    let account = fetch_linked_account(pool, Some(guild_id), Some(discord_id), None, None).await?;
-
-    if let Some(account) = account {
+    if let Some(verified_role_id) = config.verified_role_id
+        && let Some(account) =
+            fetch_linked_account(pool, Some(guild_id), Some(discord_id), None, None).await?
+    {
         let mut roles = member.roles.to_vec();
-        roles.push(RoleId::new(config.verified_role_id as u64));
+        roles.push(RoleId::new(verified_role_id as u64));
 
         if let Some(unverified_role_id) = config.unverified_role_id {
             roles.retain(|r| *r != RoleId::new(unverified_role_id as u64));
@@ -99,7 +100,7 @@ pub async fn apply_verified_roles(
 
         let mut edit = EditMember::new().roles(roles);
 
-        if config.nickname_sync {
+        if let Some(_nickname_template) = config.nickname_template {
             // TODO: apply nickname_template from guild_configs instead of raw username
             let p_user = polytoria::get_user(account.user_id as u64).await?;
             edit = edit.nickname(p_user.username);

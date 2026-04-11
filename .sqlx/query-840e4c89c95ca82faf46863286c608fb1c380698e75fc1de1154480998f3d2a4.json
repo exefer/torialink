@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT verified_role_id, unverified_role_id, nickname_sync FROM guild_configs\n        WHERE guild_id = $1\n        ",
+  "query": "\n        SELECT verified_role_id, unverified_role_id, nickname_template FROM guild_configs\n        WHERE guild_id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -15,8 +15,8 @@
       },
       {
         "ordinal": 2,
-        "name": "nickname_sync",
-        "type_info": "Bool"
+        "name": "nickname_template",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -25,10 +25,10 @@
       ]
     },
     "nullable": [
-      false,
       true,
-      false
+      true,
+      true
     ]
   },
-  "hash": "f9f75fc1da1581b7aaaf782f69cdf8ad07530c3d21d73531c041748972f6a567"
+  "hash": "840e4c89c95ca82faf46863286c608fb1c380698e75fc1de1154480998f3d2a4"
 }
