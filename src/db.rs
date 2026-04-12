@@ -1,8 +1,8 @@
 use poise::serenity_prelude::{EditMember, Http, Member, RoleId};
 use sqlx::{Error as SqlxError, PgPool};
-use torialink_common::models::LinkedAccount;
 
 use crate::error::Error;
+use crate::models::LinkedAccount;
 use crate::polytoria;
 
 pub async fn fetch_linked_account(

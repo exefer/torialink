@@ -1,20 +1,13 @@
 name: Docker
 
 on:
-  workflow_call:
-    inputs:
-      context:
-        type: string
-        required: true
-      file:
-        type: string
-        required: true
-      image_suffix:
-        type: string
-        required: true
+  push:
+    branches: ["master"]
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
 
 permissions:
   contents: read
@@ -41,7 +34,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ env.REGISTRY }}/${{ github.repository }}${{ inputs.image_suffix && format('-{0}', inputs.image_suffix) }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=raw,value=latest
             type=sha,format=short
@@ -49,9 +42,6 @@ jobs:
       - name: Build and push Docker image
         uses: docker/build-push-action@v7
         with:
-          context: ${{ inputs.context }}
-          file: ${{ inputs.file }}
+          context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          cache-from: type=gha,scope=${{ inputs.image_suffix }}
-          cache-to: type=gha,mode=max,scope=${{ inputs.image_suffix }}
