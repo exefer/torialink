@@ -4,7 +4,7 @@ use std::time::Duration;
 use poise::serenity_prelude::builder::*;
 use poise::serenity_prelude::{
     ButtonStyle, ComponentInteraction, ComponentInteractionCollector, ComponentInteractionDataKind,
-    CreateQuickModal, MessageId, QuickModal, QuickModalResponse,
+    CreateQuickModal, MessageId, QuickModal, QuickModalResponse, RoleId,
 };
 use poise::{CreateReply, ReplyHandle};
 
@@ -38,28 +38,51 @@ impl NicknameTemplate {
     }
 }
 
-enum VerifiedRole {
+enum RoleChoice {
     Default,
     Custom(String),
+    Existing(RoleId),
     Disabled,
 }
 
-impl VerifiedRole {
+impl RoleChoice {
     fn label(&self) -> &str {
         match self {
-            Self::Default => "Verified (default)",
+            Self::Default => "Default",
             Self::Custom(s) => s.as_str(),
-            Self::Disabled => "Disabled - no role will be granted on verification",
+            Self::Existing(_) => "Existing role selected",
+            Self::Disabled => "Disabled",
         }
     }
 
-    fn name(&self) -> Option<&str> {
+    async fn create_role(ctx: Context<'_>, name: &str) -> Result<i64, Error> {
+        let guild_id = ctx.guild_id().unwrap();
+        let role = guild_id
+            .create_role(ctx.http(), EditRole::new().name(name))
+            .await?;
+        Ok(role.id.get() as i64)
+    }
+
+    async fn resolve(&self, ctx: Context<'_>, default_name: &str) -> Result<Option<i64>, Error> {
         match self {
-            Self::Default => Some("Verified"),
-            Self::Custom(s) => Some(s.as_str()),
-            Self::Disabled => None,
+            Self::Default => {
+                let id = Self::create_role(ctx, default_name).await?;
+                Ok(Some(id))
+            }
+            Self::Custom(name) => {
+                let id = Self::create_role(ctx, name).await?;
+                Ok(Some(id))
+            }
+            Self::Existing(id) => Ok(Some(id.get() as i64)),
+            Self::Disabled => Ok(None),
         }
     }
+}
+
+enum RoleStepResult {
+    Back,
+    Next(RoleChoice),
+    TimedOut,
 }
 
 enum SetupState {
@@ -68,9 +91,14 @@ enum SetupState {
     VerifiedRole {
         nickname: NicknameTemplate,
     },
+    UnverifiedRole {
+        nickname: NicknameTemplate,
+        verified_role: RoleChoice,
+    },
     Confirm {
         nickname: NicknameTemplate,
-        role: VerifiedRole,
+        verified_role: RoleChoice,
+        unverified_role: RoleChoice,
     },
     Done,
     Cancelled,
@@ -251,6 +279,81 @@ async fn nickname_step(
     Ok(SetupState::Nickname)
 }
 
+async fn role_step(
+    ctx: Context<'_>,
+    handle: &ReplyHandle<'_>,
+    msg_id: MessageId,
+    embed: CreateEmbed<'static>,
+) -> Result<RoleStepResult, Error> {
+    let role_select = CreateComponent::ActionRow(CreateActionRow::SelectMenu(
+        CreateSelectMenu::new(
+            "existing_role",
+            CreateSelectMenuKind::Role {
+                default_roles: None,
+            },
+        )
+        .placeholder("Select an existing role..."),
+    ));
+
+    let button_row = CreateComponent::ActionRow(CreateActionRow::buttons(vec![
+        CreateButton::new("leave_as_default")
+            .label("Leave as default")
+            .style(ButtonStyle::Secondary),
+        CreateButton::new("change_name")
+            .label("Change the name")
+            .style(ButtonStyle::Primary),
+        CreateButton::new("disable_role")
+            .label("Disable")
+            .style(ButtonStyle::Danger),
+    ]));
+
+    handle
+        .edit(
+            ctx,
+            CreateReply::new()
+                .embed(embed)
+                .components(vec![role_select, button_row]),
+        )
+        .await?;
+
+    let Some(interaction) = wait_for_interaction(ctx, msg_id, Duration::from_mins(5)).await else {
+        timeout(ctx, handle).await?;
+        return Ok(RoleStepResult::TimedOut);
+    };
+
+    match interaction.data.custom_id.as_str() {
+        "existing_role" => {
+            let role_id = match &interaction.data.kind {
+                ComponentInteractionDataKind::RoleSelect { values } => values[0],
+                _ => unreachable!(),
+            };
+            defer_update(ctx, &interaction).await?;
+            Ok(RoleStepResult::Next(RoleChoice::Existing(role_id)))
+        }
+        "leave_as_default" => {
+            defer_update(ctx, &interaction).await?;
+            Ok(RoleStepResult::Next(RoleChoice::Default))
+        }
+        "change_name" => {
+            let modal = CreateQuickModal::new("Change role name")
+                .short_field("Name")
+                .timeout(Duration::from_secs(60));
+
+            if let Some(response) = handle_modal(ctx, &interaction, modal).await? {
+                let name = response.inputs[0].as_str().to_owned();
+                return Ok(RoleStepResult::Next(RoleChoice::Custom(name)));
+            }
+
+            Ok(RoleStepResult::Back)
+        }
+        "disable_role" => {
+            defer_update(ctx, &interaction).await?;
+            Ok(RoleStepResult::Next(RoleChoice::Disabled))
+        }
+        _ => Ok(RoleStepResult::Back),
+    }
+}
+
 async fn verified_role_step(
     ctx: Context<'_>,
     handle: &ReplyHandle<'_>,
@@ -262,58 +365,39 @@ async fn verified_role_step(
         This is the role that Torialink will give to users when they verify.",
     );
 
-    let row = CreateComponent::ActionRow(CreateActionRow::buttons(vec![
-        CreateButton::new("leave_as_default")
-            .label("Leave as default (Verified)")
-            .style(ButtonStyle::Secondary),
-        CreateButton::new("change_name")
-            .label("Change the name")
-            .style(ButtonStyle::Primary),
-        CreateButton::new("disable_verified_role")
-            .label("Disable")
-            .style(ButtonStyle::Danger),
-    ]));
+    match role_step(ctx, handle, msg_id, embed).await? {
+        RoleStepResult::Next(choice) => Ok(SetupState::UnverifiedRole {
+            nickname,
+            verified_role: choice,
+        }),
+        RoleStepResult::Back => Ok(SetupState::VerifiedRole { nickname }),
+        RoleStepResult::TimedOut => Ok(SetupState::Cancelled),
+    }
+}
 
-    handle
-        .edit(ctx, CreateReply::new().embed(embed).components(vec![row]))
-        .await?;
+async fn unverified_role_step(
+    ctx: Context<'_>,
+    handle: &ReplyHandle<'_>,
+    msg_id: MessageId,
+    nickname: NicknameTemplate,
+    verified_role: RoleChoice,
+) -> Result<SetupState, Error> {
+    let embed = setup_embed(
+        "Do you want to change the name of your **Unverified** role? \
+        This is the role that Torialink will assign to members who are not yet verified.",
+    );
 
-    let Some(interaction) = wait_for_interaction(ctx, msg_id, Duration::from_mins(5)).await else {
-        timeout(ctx, handle).await?;
-        return Ok(SetupState::Cancelled);
-    };
-
-    match interaction.data.custom_id.as_str() {
-        "leave_as_default" => {
-            defer_update(ctx, &interaction).await?;
-            Ok(SetupState::Confirm {
-                nickname,
-                role: VerifiedRole::Default,
-            })
-        }
-        "disable_verified_role" => {
-            defer_update(ctx, &interaction).await?;
-            Ok(SetupState::Confirm {
-                nickname,
-                role: VerifiedRole::Disabled,
-            })
-        }
-        "change_name" => {
-            let modal = CreateQuickModal::new("Change Verified role name")
-                .short_field("Name")
-                .timeout(Duration::from_secs(60));
-
-            if let Some(response) = handle_modal(ctx, &interaction, modal).await? {
-                let name = response.inputs[0].as_str().to_owned();
-                return Ok(SetupState::Confirm {
-                    nickname,
-                    role: VerifiedRole::Custom(name),
-                });
-            }
-
-            Ok(SetupState::VerifiedRole { nickname })
-        }
-        _ => Ok(SetupState::VerifiedRole { nickname }),
+    match role_step(ctx, handle, msg_id, embed).await? {
+        RoleStepResult::Next(choice) => Ok(SetupState::Confirm {
+            nickname,
+            verified_role,
+            unverified_role: choice,
+        }),
+        RoleStepResult::Back => Ok(SetupState::UnverifiedRole {
+            nickname,
+            verified_role,
+        }),
+        RoleStepResult::TimedOut => Ok(SetupState::Cancelled),
     }
 }
 
@@ -322,7 +406,8 @@ async fn confirm_step(
     handle: &ReplyHandle<'_>,
     msg_id: MessageId,
     nickname: NicknameTemplate,
-    role: VerifiedRole,
+    verified_role: RoleChoice,
+    unverified_role: RoleChoice,
 ) -> Result<SetupState, Error> {
     let mut description = String::from(
         "You have reached the end of setup. \
@@ -330,7 +415,11 @@ async fn confirm_step(
     );
 
     description.push_str(&format!("**Nickname template:** {}\n", nickname.label()));
-    description.push_str(&format!("**Verified role:** {}\n", role.label()));
+    description.push_str(&format!("**Verified role:** {}\n", verified_role.label()));
+    description.push_str(&format!(
+        "**Unverified role:** {}\n",
+        unverified_role.label()
+    ));
 
     let embed = CreateEmbed::new()
         .title("Setup Confirmation")
@@ -360,27 +449,23 @@ async fn confirm_step(
 
             let guild_id = ctx.guild_id().unwrap();
 
-            let verified_role_id = if let Some(name) = role.name() {
-                let role = guild_id
-                    .create_role(ctx.http(), EditRole::new().name(name).colour(0x90EE90))
-                    .await?;
-                Some(role.id.get() as i64)
-            } else {
-                None
-            };
+            let verified_role_id = verified_role.resolve(ctx, "Verified").await?;
+            let unverified_role_id = unverified_role.resolve(ctx, "Unverified").await?;
 
             sqlx::query!(
                 r#"
-                INSERT INTO guild_configs (guild_id, verified_role_id, nickname_template)
-                VALUES ($1, $2, $3)
+                INSERT INTO guild_configs (guild_id, verified_role_id, unverified_role_id, nickname_template)
+                VALUES ($1, $2, $3, $4)
                 ON CONFLICT (guild_id) DO UPDATE
                 SET
-                    verified_role_id  = EXCLUDED.verified_role_id,
-                    nickname_template = EXCLUDED.nickname_template,
-                    updated_at        = NOW()
+                    verified_role_id   = EXCLUDED.verified_role_id,
+                    unverified_role_id = EXCLUDED.unverified_role_id,
+                    nickname_template  = EXCLUDED.nickname_template,
+                    updated_at         = NOW()
                 "#,
                 guild_id.get() as i64,
                 verified_role_id,
+                unverified_role_id,
                 nickname.template(),
             )
             .execute(&ctx.data().pool)
@@ -409,7 +494,11 @@ async fn confirm_step(
                 .await?;
             Ok(SetupState::Cancelled)
         }
-        _ => Ok(SetupState::Confirm { nickname, role }),
+        _ => Ok(SetupState::Confirm {
+            nickname,
+            verified_role,
+            unverified_role,
+        }),
     }
 }
 
@@ -450,8 +539,24 @@ async fn setup(ctx: Context<'_>) -> Result<(), Error> {
             SetupState::VerifiedRole { nickname } => {
                 verified_role_step(ctx, &handle, msg.id, nickname).await?
             }
-            SetupState::Confirm { nickname, role } => {
-                confirm_step(ctx, &handle, msg.id, nickname, role).await?
+            SetupState::UnverifiedRole {
+                nickname,
+                verified_role,
+            } => unverified_role_step(ctx, &handle, msg.id, nickname, verified_role).await?,
+            SetupState::Confirm {
+                nickname,
+                verified_role,
+                unverified_role,
+            } => {
+                confirm_step(
+                    ctx,
+                    &handle,
+                    msg.id,
+                    nickname,
+                    verified_role,
+                    unverified_role,
+                )
+                .await?
             }
             SetupState::Done | SetupState::Cancelled => break,
         };
