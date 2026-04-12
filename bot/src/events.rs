@@ -32,6 +32,14 @@ pub async fn event_handler(ctx: &Context, event: &FullEvent) -> Result<(), Error
         FullEvent::GuildMemberAddition { new_member, .. } => {
             apply_verified_roles(&ctx.http, &ctx.data_ref::<Data>().pool, new_member).await?;
         }
+        FullEvent::GuildDelete { incomplete, .. } if !incomplete.unavailable => {
+            sqlx::query!(
+                "DELETE FROM guild_configs WHERE guild_id = $1",
+                incomplete.id.get() as i64
+            )
+            .execute(&ctx.data_ref::<Data>().pool)
+            .await?;
+        }
         _ => {}
     }
 
