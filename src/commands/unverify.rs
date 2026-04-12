@@ -5,7 +5,8 @@ use poise::CreateReply;
 use poise::serenity_prelude::builder::*;
 use poise::serenity_prelude::{ComponentInteractionCollector, ComponentInteractionDataKind};
 
-use crate::db::{fetch_linked_account, remove_verified_roles};
+use crate::db::fetch_linked_account;
+use crate::discord::remove_verified_roles;
 use crate::error::Error;
 use crate::types::{Command, Context};
 

@@ -13,7 +13,8 @@ use rand::RngCore;
 use sha2::Sha256;
 use sqlx::PgPool;
 
-use crate::db::{apply_verified_roles, fetch_linked_account};
+use crate::db::fetch_linked_account;
+use crate::discord::apply_verified_roles;
 use crate::error::Error;
 use crate::polytoria;
 use crate::types::{Command, Context};

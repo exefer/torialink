@@ -1,6 +1,7 @@
 mod commands;
 mod db;
 mod de;
+mod discord;
 mod error;
 mod events;
 mod models;

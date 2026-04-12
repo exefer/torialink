@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use poise::serenity_prelude::{Context, EventHandler, FullEvent, async_trait};
 use tracing::info;
 
-use crate::db::apply_verified_roles;
+use crate::discord::apply_verified_roles;
 use crate::error::{self, Error};
 use crate::types::Data;
 
