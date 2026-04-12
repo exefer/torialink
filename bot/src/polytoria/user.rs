@@ -6,7 +6,7 @@ use crate::de::empty_string_as_none;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct User {
-    pub id: u64,
+    pub id: i64,
     pub username: String,
     #[serde(deserialize_with = "empty_string_as_none")]
     pub description: Option<String>,
@@ -23,6 +23,6 @@ pub struct Thumbnail {
 
 #[derive(Debug, Deserialize)]
 pub struct UserLookup {
-    pub id: u64,
+    pub id: i64,
     pub username: String,
 }

@@ -58,7 +58,7 @@ async fn verify_bio(
     interaction: &ComponentInteraction,
     nonce: &str,
     bio_code: &str,
-    user_id: u64,
+    user_id: i64,
 ) -> Result<bool, Error> {
     let p_user = polytoria::get_user(user_id).await?;
 
@@ -95,7 +95,7 @@ async fn complete_verification(
     ctx: Context<'_>,
     interaction: &ComponentInteraction,
     nonce: &str,
-    user_id: u64,
+    user_id: i64,
     username: &str,
 ) -> Result<(), Error> {
     let pool = &ctx.data().pool;
@@ -123,7 +123,7 @@ async fn complete_verification(
         ON CONFLICT (user_id) DO NOTHING
         "#,
         discord_id,
-        user_id as i64,
+        user_id,
         username,
         !has_primary,
     )
@@ -192,7 +192,7 @@ async fn verify(
 
         if let Some(account) = account {
             polytoria::user::UserLookup {
-                id: account.user_id as u64,
+                id: account.user_id,
                 username: account.username,
             }
         } else {
@@ -215,7 +215,7 @@ async fn verify(
         nonce,
         discord_id,
         guild_id,
-        p_user.id as i64,
+        p_user.id,
         p_user.username,
     )
     .execute(pool)

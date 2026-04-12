@@ -102,7 +102,7 @@ pub async fn apply_verified_roles(
 
         if let Some(_nickname_template) = config.nickname_template {
             // TODO: apply nickname_template from guild_configs instead of raw username
-            let p_user = polytoria::get_user(account.user_id as u64).await?;
+            let p_user = polytoria::get_user(account.user_id).await?;
             edit = edit.nickname(p_user.username);
         }
 

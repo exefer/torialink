@@ -7,7 +7,7 @@ use reqwest::{Client, Error as ReqwestError};
 static CLIENT: LazyLock<Client> = LazyLock::new(Client::new);
 const BASE_URL: &str = "https://api.polytoria.com/v1";
 
-pub async fn get_user(id: u64) -> Result<user::User, ReqwestError> {
+pub async fn get_user(id: i64) -> Result<user::User, ReqwestError> {
     let url = format!("{BASE_URL}/users/{id}");
     let user = CLIENT
         .get(url)

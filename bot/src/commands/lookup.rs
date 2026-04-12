@@ -7,7 +7,7 @@ use crate::error::Error;
 use crate::polytoria;
 use crate::types::{Command, Context};
 
-fn strip_mention(s: &str) -> Option<u64> {
+fn strip_mention(s: &str) -> Option<i64> {
     let s = s.strip_prefix("<@")?;
     let s = s.strip_prefix('!').unwrap_or(s);
     let s = s.strip_suffix('>')?;
@@ -19,8 +19,8 @@ enum ParseLookupTargetError {
 }
 
 enum LookupTarget<'a> {
-    Discord(u64),
-    Polytoria(u64),
+    Discord(i64),
+    Polytoria(i64),
     PolytoriaUsername(&'a str),
 }
 
@@ -32,7 +32,7 @@ impl<'a> TryFrom<&'a str> for LookupTarget<'a> {
             return Ok(LookupTarget::Discord(id));
         }
 
-        if let Ok(id) = s.parse::<u64>() {
+        if let Ok(id) = s.parse() {
             if (17..=20).contains(&s.len()) {
                 return Ok(LookupTarget::Discord(id));
             }
@@ -61,17 +61,17 @@ async fn lookup(
             .and_then(|t| LookupTarget::try_from(t).ok())
             .unwrap_or_else(|| {
                 let discord_id = ctx.author().id.get();
-                LookupTarget::Discord(discord_id)
+                LookupTarget::Discord(discord_id as i64)
             });
         match target {
-            LookupTarget::Discord(d_id) => {
-                fetch_linked_account(pool, guild_id, Some(d_id as i64), None, None).await?
+            LookupTarget::Discord(discord_id) => {
+                fetch_linked_account(pool, guild_id, Some(discord_id), None, None).await?
             }
-            LookupTarget::Polytoria(u_id) => {
-                fetch_linked_account(pool, None, None, Some(u_id as i64), None).await?
+            LookupTarget::Polytoria(user_id) => {
+                fetch_linked_account(pool, None, None, Some(user_id), None).await?
             }
-            LookupTarget::PolytoriaUsername(u) => {
-                let user_id = polytoria::find_user(u).await?.id as i64;
+            LookupTarget::PolytoriaUsername(name) => {
+                let user_id = polytoria::find_user(name).await?.id;
                 fetch_linked_account(pool, None, None, Some(user_id), None).await?
             }
         }
@@ -80,7 +80,7 @@ async fn lookup(
         return Ok(());
     };
 
-    let p_user = polytoria::get_user(linked_account.user_id as u64).await?;
+    let p_user = polytoria::get_user(linked_account.user_id).await?;
 
     let container1 = CreateComponent::Container(CreateContainer::new(vec![
         CreateContainerComponent::TextDisplay(CreateTextDisplay::new(format!(
