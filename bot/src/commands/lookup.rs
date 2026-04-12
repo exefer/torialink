@@ -56,21 +56,23 @@ async fn lookup(
     let Some(linked_account) = ({
         let pool = &ctx.data().pool;
         let guild_id = ctx.guild_id().map(|g| g.get() as i64);
-        match target.as_deref().map(LookupTarget::try_from) {
-            Some(Ok(LookupTarget::Discord(d_id))) => {
+        let target = target
+            .as_deref()
+            .and_then(|t| LookupTarget::try_from(t).ok())
+            .unwrap_or_else(|| {
+                let discord_id = ctx.author().id.get();
+                LookupTarget::Discord(discord_id)
+            });
+        match target {
+            LookupTarget::Discord(d_id) => {
                 fetch_linked_account(pool, guild_id, Some(d_id as i64), None, None).await?
             }
-            Some(Ok(LookupTarget::Polytoria(u_id))) => {
+            LookupTarget::Polytoria(u_id) => {
                 fetch_linked_account(pool, None, None, Some(u_id as i64), None).await?
             }
-            Some(Ok(LookupTarget::PolytoriaUsername(u))) => {
+            LookupTarget::PolytoriaUsername(u) => {
                 let user_id = polytoria::find_user(u).await?.id as i64;
                 fetch_linked_account(pool, None, None, Some(user_id), None).await?
-            }
-            Some(Err(_)) => return Ok(()),
-            None => {
-                let discord_id = ctx.author().id.get() as i64;
-                fetch_linked_account(pool, guild_id, Some(discord_id), None, None).await?
             }
         }
     }) else {
