@@ -117,3 +117,43 @@ pub async fn apply_verified_roles(
 
     Ok(())
 }
+
+pub async fn remove_verified_roles(
+    http: &Http,
+    pool: &PgPool,
+    member: &Member,
+) -> Result<(), Error> {
+    let guild_id = member.guild_id.get() as i64;
+
+    let Some(config) = sqlx::query!(
+        r#"
+        SELECT verified_role_id, unverified_role_id FROM guild_configs
+        WHERE guild_id = $1
+        "#,
+        guild_id,
+    )
+    .fetch_optional(pool)
+    .await?
+    else {
+        return Ok(());
+    };
+
+    let Some(verified_role_id) = config.verified_role_id else {
+        return Ok(());
+    };
+
+    let mut roles = member.roles.to_vec();
+    roles.retain(|r| *r != RoleId::new(verified_role_id as u64));
+
+    if let Some(unverified_role_id) = config.unverified_role_id {
+        roles.push(RoleId::new(unverified_role_id as u64));
+    }
+
+    let edit = EditMember::new().roles(roles).nickname("");
+    _ = member
+        .guild_id
+        .edit_member(http, member.user.id, edit)
+        .await;
+
+    Ok(())
+}

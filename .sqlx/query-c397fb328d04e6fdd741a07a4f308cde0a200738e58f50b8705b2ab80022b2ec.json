@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE linked_accounts\n            SET is_primary = TRUE\n            WHERE discord_id = $1\n              AND user_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c397fb328d04e6fdd741a07a4f308cde0a200738e58f50b8705b2ab80022b2ec"
+}
