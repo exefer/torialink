@@ -18,7 +18,6 @@ CREATE TABLE guild_configs (
     verified_role_id BIGINT,
     unverified_role_id BIGINT,
     nickname_template TEXT,
-    bind_channel_id BIGINT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

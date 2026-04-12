@@ -7,7 +7,6 @@ pub struct GuildConfig {
     pub verified_role_id: Option<i64>,
     pub unverified_role_id: Option<i64>,
     pub nickname_template: Option<String>,
-    pub bind_channel_id: Option<i64>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
