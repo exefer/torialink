@@ -33,52 +33,6 @@ fn derive_bio_code(nonce: &str) -> String {
     URL_SAFE_NO_PAD.encode(okm)
 }
 
-fn cancel_button() -> CreateButton<'static> {
-    CreateButton::new("cancel")
-        .label("Cancel")
-        .style(ButtonStyle::Danger)
-}
-
-fn bio_start_reply(bio_code: &str) -> CreateReply<'static> {
-    let bio_row = CreateComponent::ActionRow(CreateActionRow::buttons(vec![
-        CreateButton::new("verify_bio_check")
-            .label("I've updated my bio")
-            .style(ButtonStyle::Primary),
-        cancel_button(),
-    ]));
-    CreateReply::new()
-        .content(format!(
-            "Add the following code to your Polytoria bio, then click the button below.\n\n\
-            ```{bio_code}```"
-        ))
-        .components(vec![bio_row])
-}
-
-async fn verify_bio(
-    ctx: Context<'_>,
-    interaction: &ComponentInteraction,
-    nonce: &str,
-    bio_code: &str,
-    user_id: i64,
-) -> Result<bool, Error> {
-    let p_user = polytoria::get_user(user_id).await?;
-
-    if !p_user.description.is_some_and(|d| d.contains(bio_code)) {
-        _ = interaction
-            .edit_response(
-                ctx.http(),
-                EditInteractionResponse::new()
-                    .content("Code not found in your bio. Make sure you saved it and try again."),
-            )
-            .await;
-        return Ok(false);
-    }
-
-    complete_verification(ctx, interaction, nonce, user_id, &p_user.username).await?;
-
-    Ok(true)
-}
-
 async fn delete_session(pool: &PgPool, nonce: &str) -> Result<(), Error> {
     sqlx::query!(
         r#"
@@ -92,17 +46,40 @@ async fn delete_session(pool: &PgPool, nonce: &str) -> Result<(), Error> {
     Ok(())
 }
 
+async fn upsert_guild_account_override(
+    pool: &PgPool,
+    discord_id: i64,
+    guild_id: i64,
+    user_id: i64,
+) -> Result<(), Error> {
+    sqlx::query!(
+        r#"
+        INSERT INTO guild_account_overrides (discord_id, guild_id, user_id)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (discord_id, guild_id) DO UPDATE
+        SET
+            user_id = EXCLUDED.user_id
+        "#,
+        discord_id,
+        guild_id,
+        user_id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 async fn complete_verification(
     ctx: Context<'_>,
     interaction: &ComponentInteraction,
     nonce: &str,
     user_id: i64,
     username: &str,
+    discord_id: i64,
+    guild_id: Option<i64>,
 ) -> Result<(), Error> {
     let pool = &ctx.data().pool;
     delete_session(pool, nonce).await?;
-
-    let discord_id = interaction.user.id.get() as i64;
 
     let has_primary = sqlx::query_scalar!(
         r#"
@@ -142,6 +119,10 @@ async fn complete_verification(
         return Ok(());
     }
 
+    if has_primary && let Some(guild_id) = guild_id {
+        upsert_guild_account_override(pool, discord_id, guild_id, user_id).await?;
+    }
+
     _ = interaction
         .edit_response(
             ctx.http(),
@@ -156,15 +137,14 @@ async fn complete_verification(
     Ok(())
 }
 
-/// Verify your Polytoria account
-#[poise::command(slash_command, ephemeral)]
-async fn verify(
+async fn run_bio_flow(
     ctx: Context<'_>,
-    #[description = "Your Polytoria username"] username: Option<String>,
+    user_id: i64,
+    username: &str,
+    discord_id: i64,
+    guild_id: Option<i64>,
 ) -> Result<(), Error> {
     let pool = &ctx.data().pool;
-    let discord_id = ctx.author().id.get() as i64;
-    let guild_id = ctx.guild_id().map(|g| g.get() as i64);
 
     let exists = sqlx::query_scalar!(
         r#"
@@ -186,25 +166,6 @@ async fn verify(
         return Ok(());
     }
 
-    let p_user = if let Some(ref name) = username {
-        polytoria::find_user(name).await?
-    } else {
-        let account = fetch_linked_account(pool, None, Some(discord_id), None, None).await?;
-
-        if let Some(account) = account {
-            polytoria::user::UserLookup {
-                id: account.user_id,
-                username: account.username,
-            }
-        } else {
-            ctx.say(
-                "You don't have a primary account linked. Please provide your Polytoria username.",
-            )
-            .await?;
-            return Ok(());
-        }
-    };
-
     let nonce = generate_nonce();
     let bio_code = derive_bio_code(&nonce);
 
@@ -216,13 +177,30 @@ async fn verify(
         nonce,
         discord_id,
         guild_id,
-        p_user.id,
-        p_user.username,
+        user_id,
+        username,
     )
     .execute(pool)
     .await?;
 
-    let handle = ctx.send(bio_start_reply(&bio_code)).await?;
+    let bio_row = CreateComponent::ActionRow(CreateActionRow::buttons(vec![
+        CreateButton::new("verify_bio_check")
+            .label("I've updated my bio")
+            .style(ButtonStyle::Primary),
+        CreateButton::new("cancel")
+            .label("Cancel")
+            .style(ButtonStyle::Danger),
+    ]));
+    let handle = ctx
+        .send(
+            CreateReply::new()
+                .content(format!(
+                    "Add the following code to your Polytoria bio, then click the button below.\n\n\
+                    ```{bio_code}```"
+                ))
+                .components(vec![bio_row]),
+        )
+        .await?;
     let msg = handle.message().await?;
     let mut stream = ComponentInteractionCollector::new(ctx.serenity_context())
         .message_id(msg.id)
@@ -232,9 +210,29 @@ async fn verify(
     while let Some(interaction) = stream.next().await {
         match interaction.data.custom_id.as_str() {
             "verify_bio_check" => {
-                if verify_bio(ctx, &interaction, &nonce, &bio_code, p_user.id).await? {
-                    return Ok(());
+                let p_user = polytoria::get_user(user_id).await?;
+                if !p_user.description.is_some_and(|d| d.contains(&bio_code)) {
+                    _ = interaction
+                        .edit_response(
+                            ctx.http(),
+                            EditInteractionResponse::new().content(
+                                "Code not found in your bio. Make sure you saved it and try again.",
+                            ),
+                        )
+                        .await;
+                    continue;
                 }
+                complete_verification(
+                    ctx,
+                    &interaction,
+                    &nonce,
+                    user_id,
+                    username,
+                    discord_id,
+                    guild_id,
+                )
+                .await?;
+                return Ok(());
             }
             "cancel" => break,
             _ => {}
@@ -253,6 +251,79 @@ async fn verify(
     delete_session(pool, &nonce).await?;
 
     Ok(())
+}
+
+/// Verify your Polytoria account
+#[poise::command(slash_command, ephemeral)]
+async fn verify(
+    ctx: Context<'_>,
+    #[description = "Your Polytoria username"] username: Option<String>,
+) -> Result<(), Error> {
+    let pool = &ctx.data().pool;
+    let discord_id = ctx.author().id.get() as i64;
+    let guild_id = ctx.guild_id().map(|g| g.get() as i64);
+
+    let p_user = if let Some(name) = &username {
+        polytoria::find_user(name).await?
+    } else {
+        let Some(account) = fetch_linked_account(pool, None, Some(discord_id), None, None).await?
+        else {
+            ctx.say(
+                "You don't have a primary account linked. Please provide your Polytoria username.",
+            )
+            .await?;
+            return Ok(());
+        };
+        polytoria::user::UserLookup {
+            id: account.user_id,
+            username: account.username,
+        }
+    };
+
+    if let Some(guild_id) = guild_id {
+        let existing = sqlx::query!(
+            r#"
+            SELECT is_primary FROM linked_accounts
+            WHERE discord_id = $1
+              AND user_id = $2
+            "#,
+            discord_id,
+            p_user.id,
+        )
+        .fetch_optional(pool)
+        .await?;
+
+        if let Some(row) = existing {
+            if row.is_primary {
+                sqlx::query!(
+                    r#"
+                    DELETE FROM guild_account_overrides
+                    WHERE discord_id = $1
+                      AND guild_id = $2
+                    "#,
+                    discord_id,
+                    guild_id,
+                )
+                .execute(pool)
+                .await?;
+                ctx.say("You're already verified with your primary account in this server.")
+                    .await?;
+            } else {
+                upsert_guild_account_override(pool, discord_id, guild_id, p_user.id).await?;
+                ctx.say(format!(
+                    "Your active account in this server has been set to `{}`.",
+                    p_user.username
+                ))
+                .await?;
+                if let Some(member) = ctx.author_member().await {
+                    _ = apply_verified_roles(ctx.http(), pool, &member).await;
+                }
+            }
+            return Ok(());
+        }
+    }
+
+    run_bio_flow(ctx, p_user.id, &p_user.username, discord_id, guild_id).await
 }
 
 pub fn commands() -> [Command; 1] {

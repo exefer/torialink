@@ -91,6 +91,18 @@ async fn unverify_guild(ctx: Context<'_>) -> Result<(), Error> {
         return Ok(());
     }
 
+    sqlx::query!(
+        r#"
+        DELETE FROM guild_account_overrides
+        WHERE discord_id = $1
+          AND guild_id = $2
+        "#,
+        discord_id,
+        guild_id,
+    )
+    .execute(pool)
+    .await?;
+
     if let Some(member) = ctx.author_member().await {
         remove_verified_roles(ctx.http(), pool, &member).await?;
     }

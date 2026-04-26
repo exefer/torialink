@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM guild_account_overrides\n        WHERE discord_id = $1\n          AND guild_id = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7124069a74378144f589a034b89488feb8d12198c918f6e7ae3e675e705c45fb"
+}
